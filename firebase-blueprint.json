@@ -1,0 +1,503 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile record for an authenticated Google user, isolated under users/{userId}/private/profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "SavedDocument": {
+      "title": "SavedDocument",
+      "description": "Metadata for an uploaded PDF rulebook belonging strictly to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "totalPages": {
+          "type": "integer"
+        },
+        "totalWords": {
+          "type": "integer"
+        },
+        "totalChars": {
+          "type": "integer"
+        },
+        "hasPrivatePdf": {
+          "type": "boolean"
+        },
+        "processingStatus": {
+          "type": "string",
+          "enum": ["ready"]
+        },
+        "ocrNotice": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "ocrAverageConfidence": {
+          "type": "integer"
+        },
+        "processingTimeMs": {
+          "type": "integer"
+        },
+        "topSections": {
+          "type": "array",
+          "description": "Bounded summary list of detected section headings (max 12)."
+        },
+        "ocrPages": {
+          "type": "array"
+        },
+        "mixedOcrPages": {
+          "type": "array"
+        },
+        "lowConfidencePages": {
+          "type": "array"
+        },
+        "conflictPages": {
+          "type": "array"
+        },
+        "failedPages": {
+          "type": "array"
+        },
+        "imageOnlyPages": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "filename",
+        "sizeBytes",
+        "totalPages",
+        "totalWords",
+        "totalChars",
+        "hasPrivatePdf",
+        "processingStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedDocumentPage": {
+      "title": "SavedDocumentPage",
+      "description": "Extracted text and metadata for a single page of an authenticated user's saved PDF.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageNumber": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "nativeText": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "ocrText": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "preview": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "charCount": {
+          "type": "integer"
+        },
+        "wordCount": {
+          "type": "integer"
+        },
+        "detectedSections": {
+          "type": "array"
+        },
+        "hasImages": {
+          "type": "boolean"
+        },
+        "needsOcr": {
+          "type": "boolean"
+        },
+        "extractionMethod": {
+          "type": "string",
+          "enum": ["text", "ocr", "mixed", "empty"]
+        },
+        "ocrUsed": {
+          "type": "boolean"
+        },
+        "ocrConfidence": {
+          "type": "integer"
+        },
+        "lowOcrConfidence": {
+          "type": "boolean"
+        },
+        "hasConflicts": {
+          "type": "boolean"
+        },
+        "tableCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "documentId",
+        "pageNumber",
+        "text",
+        "preview",
+        "charCount",
+        "wordCount",
+        "hasImages",
+        "needsOcr",
+        "extractionMethod",
+        "ocrUsed",
+        "lowOcrConfidence",
+        "hasConflicts",
+        "tableCount",
+        "createdAt"
+      ]
+    },
+    "SavedChatMessage": {
+      "title": "SavedChatMessage",
+      "description": "Single message inside an authenticated user's document-specific conversation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentFilename": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["Verified", "Partially Verified", "Not Verified"]
+        },
+        "matchedPages": {
+          "type": "array"
+        },
+        "foundInDocument": {
+          "type": "boolean"
+        },
+        "verificationReason": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "directFacts": {
+          "type": "array"
+        },
+        "interpretation": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "ambiguityNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "citations": {
+          "type": "array"
+        },
+        "hasConflicts": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "documentId",
+        "documentFilename",
+        "role",
+        "content",
+        "createdAt"
+      ]
+    },
+    "SavedHistoryEntry": {
+      "title": "SavedHistoryEntry",
+      "description": "Searchable Q&A summary record belonging strictly to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentFilename": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["Verified", "Partially Verified", "Not Verified"]
+        },
+        "matchedPages": {
+          "type": "array"
+        },
+        "foundInDocument": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "documentId",
+        "documentFilename",
+        "question",
+        "answer",
+        "verificationStatus",
+        "matchedPages",
+        "foundInDocument",
+        "createdAt"
+      ]
+    },
+    "SavedDocumentInsights": {
+      "title": "SavedDocumentInsights",
+      "description": "Persisted automatic PDF summary, extracted event information, and AI suggested questions for a saved rulebook, stored as native Firestore maps under users/{userId}/documents/{documentId}/meta/insights.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string", "maxLength": 140 },
+            "purpose": { "type": "string", "maxLength": 320 },
+            "overview": { "type": "string", "maxLength": 900 },
+            "keyPoints": {
+              "type": "array",
+              "description": "Bounded list of up to 6 InsightCitationItem maps."
+            }
+          },
+          "required": ["title", "purpose", "overview", "keyPoints"]
+        },
+        "eventInfo": {
+          "type": "object",
+          "properties": {
+            "dates": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "deadlines": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "venue": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "timings": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "dressCode": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "eligibilityOrFees": { "type": "array", "description": "Up to 8 EventInfoItem maps." },
+            "importantInstructions": { "type": "array", "description": "Up to 8 EventInfoItem maps." }
+          },
+          "required": [
+            "dates",
+            "deadlines",
+            "venue",
+            "timings",
+            "dressCode",
+            "eligibilityOrFees",
+            "importantInstructions"
+          ]
+        },
+        "suggestedQuestions": {
+          "type": "array",
+          "description": "Bounded list of up to 8 SuggestedQuestion maps."
+        },
+        "meta": {
+          "type": "object",
+          "properties": {
+            "generatedAt": { "type": "string", "maxLength": 64 },
+            "sourcePageCount": { "type": "integer" },
+            "truncated": { "type": "boolean" },
+            "hasLowOcrCaution": { "type": "boolean" },
+            "hasConflictCaution": { "type": "boolean" },
+            "model": { "type": "string", "maxLength": 120 }
+          },
+          "required": [
+            "generatedAt",
+            "sourcePageCount",
+            "truncated",
+            "hasLowOcrCaution",
+            "hasConflictCaution",
+            "model"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "documentId",
+        "filename",
+        "summary",
+        "eventInfo",
+        "suggestedQuestions",
+        "meta",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{profileDoc}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Isolated private PII profile document (profileDoc == 'profile') accessible strictly to its verified owner."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/SavedDocument" },
+      "description": "Private saved rulebook metadata owned strictly by userId."
+    },
+    "/users/{userId}/documents/{documentId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/SavedDocumentPage" },
+      "description": "Extracted page text and OCR/table metadata for a saved rulebook."
+    },
+    "/users/{userId}/documents/{documentId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SavedChatMessage" },
+      "description": "Saved conversation messages scoped to a specific document and owner."
+    },
+    "/users/{userId}/documents/{documentId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SavedDocumentInsights" },
+      "description": "Persisted automatic document insights singleton (metaId == 'insights') scoped strictly to its parent document and verified owner."
+    },
+    "/users/{userId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/SavedHistoryEntry" },
+      "description": "Saved Q&A history summaries owned strictly by userId."
+    }
+  }
+}

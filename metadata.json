@@ -1,0 +1,8 @@
+{
+  "name": "Remix Festora AI",
+  "description": "Your Events. Your Rules. Simplified. An intelligent college event and festival rulebook assistant with page-level source verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

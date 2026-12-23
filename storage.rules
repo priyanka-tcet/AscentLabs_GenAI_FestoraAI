@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// Hardened Cloud Storage rules for Festora AI (for optional Cloud Storage bucket deployment).
+// All uploaded PDFs remain strictly private to their verified owner with no public URLs.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{userId}/documents/{documentId}/{fileName} {
+      allow read, delete: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true
+        && documentId.matches('^[a-zA-Z0-9_\\-]{1,128}$');
+
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true
+        && documentId.matches('^[a-zA-Z0-9_\\-]{1,128}$')
+        && fileName.matches('^[a-zA-Z0-9_\\-\\.]{1,140}\\.pdf$')
+        && request.resource.size > 0
+        && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+  }
+}

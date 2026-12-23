@@ -1,0 +1,495 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny everything not explicitly allowed below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /*                       Hardened Global Primitives                       */
+    /* ---------------------------------------------------------------------- */
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidOptionalStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isValidOptionalIntList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is int)
+      );
+    }
+
+    function isValidOptionalMapList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is map)
+      );
+    }
+
+    function isValidMapList(items, maxItems) {
+      return items is list &&
+        items.size() <= maxItems &&
+        (items.size() == 0 || items[0] is map);
+    }
+
+    function ownsParentDocument(userId, documentId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/documents/$(documentId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/documents/$(documentId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsParentDocumentAfter(userId, documentId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(documentId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/documents/$(documentId)).data.ownerId == request.auth.uid;
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /*                          Validation Blueprints                         */
+    /* ---------------------------------------------------------------------- */
+
+    function isValidUserProfile(data, userId) {
+      return isSignedIn() &&
+        data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalString(data, 'photoURL', 512) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedDocument(data, userId, documentId) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'filename', 'sizeBytes', 'totalPages',
+          'totalWords', 'totalChars', 'hasPrivatePdf', 'processingStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'filename', 'sizeBytes', 'totalPages',
+          'totalWords', 'totalChars', 'hasPrivatePdf', 'processingStatus',
+          'ocrNotice', 'ocrAverageConfidence', 'processingTimeMs',
+          'topSections', 'ocrPages', 'mixedOcrPages', 'lowConfidencePages',
+          'conflictPages', 'failedPages', 'imageOnlyPages',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == documentId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160 &&
+        data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 20971520 &&
+        data.totalPages is int && data.totalPages >= 1 && data.totalPages <= 2000 &&
+        data.totalWords is int && data.totalWords >= 0 && data.totalWords <= 5000000 &&
+        data.totalChars is int && data.totalChars >= 0 && data.totalChars <= 50000000 &&
+        data.hasPrivatePdf is bool &&
+        data.processingStatus == 'ready' &&
+        isValidOptionalString(data, 'ocrNotice', 1500) &&
+        isValidOptionalInt(data, 'ocrAverageConfidence', 0, 100) &&
+        isValidOptionalInt(data, 'processingTimeMs', 0, 600000) &&
+        isValidOptionalStringList(data, 'topSections', 12) &&
+        isValidOptionalIntList(data, 'ocrPages', 200) &&
+        isValidOptionalIntList(data, 'mixedOcrPages', 200) &&
+        isValidOptionalIntList(data, 'lowConfidencePages', 200) &&
+        isValidOptionalIntList(data, 'conflictPages', 200) &&
+        isValidOptionalIntList(data, 'failedPages', 200) &&
+        isValidOptionalIntList(data, 'imageOnlyPages', 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedDocumentPage(data, userId, documentId) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'ownerId', 'documentId', 'pageNumber', 'text', 'preview',
+          'charCount', 'wordCount', 'hasImages', 'needsOcr',
+          'extractionMethod', 'ocrUsed', 'lowOcrConfidence',
+          'hasConflicts', 'tableCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'documentId', 'pageNumber', 'text', 'nativeText', 'ocrText',
+          'preview', 'charCount', 'wordCount', 'detectedSections', 'hasImages',
+          'needsOcr', 'extractionMethod', 'ocrUsed', 'ocrConfidence',
+          'lowOcrConfidence', 'hasConflicts', 'tableCount', 'createdAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.documentId is string && data.documentId == documentId && isValidId(data.documentId) &&
+        data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 2000 &&
+        data.text is string && data.text.size() <= 120000 &&
+        isValidOptionalString(data, 'nativeText', 120000) &&
+        isValidOptionalString(data, 'ocrText', 120000) &&
+        data.preview is string && data.preview.size() <= 240 &&
+        data.charCount is int && data.charCount >= 0 && data.charCount <= 500000 &&
+        data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 100000 &&
+        isValidOptionalStringList(data, 'detectedSections', 12) &&
+        data.hasImages is bool &&
+        data.needsOcr is bool &&
+        data.extractionMethod in ['text', 'ocr', 'mixed', 'empty'] &&
+        data.ocrUsed is bool &&
+        isValidOptionalInt(data, 'ocrConfidence', 0, 100) &&
+        data.lowOcrConfidence is bool &&
+        data.hasConflicts is bool &&
+        data.tableCount is int && data.tableCount >= 0 && data.tableCount <= 50 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedChatMessage(data, userId, documentId, messageId) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'documentId', 'documentFilename', 'role', 'content', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'documentId', 'documentFilename', 'role', 'content',
+          'error', 'verificationStatus', 'matchedPages', 'foundInDocument',
+          'verificationReason', 'directFacts', 'interpretation', 'ambiguityNote',
+          'citations', 'hasConflicts', 'createdAt'
+        ]) &&
+        data.id is string && data.id == messageId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.documentId is string && data.documentId == documentId && isValidId(data.documentId) &&
+        data.documentFilename is string && data.documentFilename.size() >= 1 && data.documentFilename.size() <= 160 &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() <= 12000 &&
+        isValidOptionalString(data, 'error', 1000) &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['Verified', 'Partially Verified', 'Not Verified']) &&
+        isValidOptionalIntList(data, 'matchedPages', 50) &&
+        isValidOptionalBool(data, 'foundInDocument') &&
+        isValidOptionalString(data, 'verificationReason', 1000) &&
+        isValidOptionalStringList(data, 'directFacts', 20) &&
+        isValidOptionalString(data, 'interpretation', 4000) &&
+        isValidOptionalString(data, 'ambiguityNote', 1000) &&
+        isValidOptionalMapList(data, 'citations', 20) &&
+        isValidOptionalBool(data, 'hasConflicts') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInsightsSummary(summary) {
+      return summary is map &&
+        summary.keys().hasAll(['title', 'purpose', 'overview', 'keyPoints']) &&
+        summary.keys().hasOnly(['title', 'purpose', 'overview', 'keyPoints']) &&
+        summary.title is string && summary.title.size() <= 140 &&
+        summary.purpose is string && summary.purpose.size() <= 320 &&
+        summary.overview is string && summary.overview.size() <= 900 &&
+        isValidMapList(summary.keyPoints, 6);
+    }
+
+    function isValidInsightsEventInfo(eventInfo) {
+      return eventInfo is map &&
+        eventInfo.keys().hasAll([
+          'dates', 'deadlines', 'venue', 'timings',
+          'dressCode', 'eligibilityOrFees', 'importantInstructions'
+        ]) &&
+        eventInfo.keys().hasOnly([
+          'dates', 'deadlines', 'venue', 'timings',
+          'dressCode', 'eligibilityOrFees', 'importantInstructions'
+        ]) &&
+        isValidMapList(eventInfo.dates, 8) &&
+        isValidMapList(eventInfo.deadlines, 8) &&
+        isValidMapList(eventInfo.venue, 8) &&
+        isValidMapList(eventInfo.timings, 8) &&
+        isValidMapList(eventInfo.dressCode, 8) &&
+        isValidMapList(eventInfo.eligibilityOrFees, 8) &&
+        isValidMapList(eventInfo.importantInstructions, 8);
+    }
+
+    function isValidInsightsMeta(meta) {
+      return meta is map &&
+        meta.keys().hasAll([
+          'generatedAt', 'sourcePageCount', 'truncated',
+          'hasLowOcrCaution', 'hasConflictCaution', 'model'
+        ]) &&
+        meta.keys().hasOnly([
+          'generatedAt', 'sourcePageCount', 'truncated',
+          'hasLowOcrCaution', 'hasConflictCaution', 'model'
+        ]) &&
+        meta.generatedAt is string && meta.generatedAt.size() <= 64 &&
+        meta.sourcePageCount is int && meta.sourcePageCount >= 1 && meta.sourcePageCount <= 2000 &&
+        meta.truncated is bool &&
+        meta.hasLowOcrCaution is bool &&
+        meta.hasConflictCaution is bool &&
+        meta.model is string && meta.model.size() <= 120;
+    }
+
+    function isValidSavedDocumentInsights(data, userId, documentId) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'ownerId', 'documentId', 'filename', 'summary',
+          'eventInfo', 'suggestedQuestions', 'meta', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'documentId', 'filename', 'summary',
+          'eventInfo', 'suggestedQuestions', 'meta', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.documentId is string && data.documentId == documentId && isValidId(data.documentId) &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160 &&
+        isValidInsightsSummary(data.summary) &&
+        isValidInsightsEventInfo(data.eventInfo) &&
+        isValidMapList(data.suggestedQuestions, 8) &&
+        isValidInsightsMeta(data.meta) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedHistoryEntry(data, userId, entryId) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id', 'ownerId', 'documentId', 'documentFilename', 'question',
+          'answer', 'verificationStatus', 'matchedPages', 'foundInDocument', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'documentId', 'documentFilename', 'question',
+          'answer', 'verificationStatus', 'matchedPages', 'foundInDocument', 'createdAt'
+        ]) &&
+        data.id is string && data.id == entryId && isValidId(data.id) &&
+        data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid &&
+        data.documentId is string && isValidId(data.documentId) &&
+        data.documentFilename is string && data.documentFilename.size() >= 1 && data.documentFilename.size() <= 160 &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 2000 &&
+        data.answer is string && data.answer.size() <= 12000 &&
+        data.verificationStatus in ['Verified', 'Partially Verified', 'Not Verified'] &&
+        data.matchedPages is list && data.matchedPages.size() <= 50 &&
+        (data.matchedPages.size() == 0 || data.matchedPages[0] is int) &&
+        data.foundInDocument is bool &&
+        data.createdAt is timestamp;
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /*                       Collection Security Rules                        */
+    /* ---------------------------------------------------------------------- */
+
+    // Strict PII isolation under users/{userId}/private/profile
+    match /users/{userId}/private/{profileDoc} {
+      allow get: if isVerifiedOwner(userId) && isValidId(profileDoc) && profileDoc == 'profile';
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(profileDoc) &&
+        profileDoc == 'profile' &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidUserProfile(incoming(), userId) &&
+        isVerifiedOwner(userId) &&
+        isValidId(profileDoc) &&
+        profileDoc == 'profile' &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(profileDoc) && profileDoc == 'profile';
+    }
+
+    // Saved Rulebook Documents (strictly owned by userId)
+    match /users/{userId}/documents/{documentId} {
+      allow get: if isVerifiedOwner(userId) &&
+        isValidId(documentId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedOwner(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(documentId) &&
+        isValidSavedDocument(incoming(), userId, documentId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidSavedDocument(incoming(), userId, documentId) &&
+        isVerifiedOwner(userId) &&
+        isValidId(documentId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'filename', 'sizeBytes', 'totalPages', 'totalWords', 'totalChars',
+          'hasPrivatePdf', 'ocrNotice', 'ocrAverageConfidence', 'processingTimeMs',
+          'topSections', 'ocrPages', 'mixedOcrPages', 'lowConfidencePages',
+          'conflictPages', 'failedPages', 'imageOnlyPages', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(documentId) &&
+        existing().ownerId == request.auth.uid;
+
+      // Extracted Document Pages (Master Gate verifies parent document ownership)
+      match /pages/{pageId} {
+        allow get: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(pageId) &&
+          existing().ownerId == request.auth.uid &&
+          ownsParentDocument(userId, documentId);
+
+        allow list: if isVerifiedOwner(userId) &&
+          existing().ownerId == request.auth.uid &&
+          ownsParentDocument(userId, documentId);
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(pageId) &&
+          isValidSavedDocumentPage(incoming(), userId, documentId) &&
+          incoming().createdAt == request.time &&
+          ownsParentDocumentAfter(userId, documentId);
+
+        allow update: if isValidSavedDocumentPage(incoming(), userId, documentId) &&
+          isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(pageId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().documentId == existing().documentId &&
+          incoming().pageNumber == existing().pageNumber &&
+          incoming().createdAt == existing().createdAt &&
+          ownsParentDocument(userId, documentId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'text', 'nativeText', 'ocrText', 'preview', 'charCount', 'wordCount',
+            'detectedSections', 'hasImages', 'needsOcr', 'extractionMethod',
+            'ocrUsed', 'ocrConfidence', 'lowOcrConfidence', 'hasConflicts', 'tableCount'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(pageId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      // Saved Chat Messages scoped to parent document
+      match /messages/{messageId} {
+        allow get: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(messageId) &&
+          existing().ownerId == request.auth.uid &&
+          ownsParentDocument(userId, documentId);
+
+        allow list: if isVerifiedOwner(userId) &&
+          existing().ownerId == request.auth.uid &&
+          ownsParentDocument(userId, documentId);
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(messageId) &&
+          isValidSavedChatMessage(incoming(), userId, documentId, messageId) &&
+          incoming().createdAt == request.time &&
+          ownsParentDocumentAfter(userId, documentId);
+
+        allow update: if false;
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(messageId) &&
+          existing().ownerId == request.auth.uid;
+      }
+
+      // Persisted Document Insights singleton (metaId == 'insights')
+      match /meta/{metaId} {
+        allow get: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(metaId) &&
+          metaId == 'insights' &&
+          ownsParentDocument(userId, documentId) &&
+          (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(metaId) &&
+          metaId == 'insights' &&
+          isValidSavedDocumentInsights(incoming(), userId, documentId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          ownsParentDocumentAfter(userId, documentId);
+
+        allow update: if isValidSavedDocumentInsights(incoming(), userId, documentId) &&
+          isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(metaId) &&
+          metaId == 'insights' &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().documentId == existing().documentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          ownsParentDocument(userId, documentId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'filename', 'summary', 'eventInfo', 'suggestedQuestions', 'meta', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) &&
+          isValidId(documentId) &&
+          isValidId(metaId) &&
+          metaId == 'insights' &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // Saved Q&A History Entries (strictly owned by userId)
+    match /users/{userId}/history/{entryId} {
+      allow get: if isVerifiedOwner(userId) &&
+        isValidId(entryId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedOwner(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(entryId) &&
+        isValidSavedHistoryEntry(incoming(), userId, entryId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedOwner(userId) &&
+        isValidId(entryId) &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}
